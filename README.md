@@ -43,7 +43,7 @@ Launch the tap-to-focus editor in your browser:
 uv run depth-blur-web
 ```
 
-Then open the local URL printed by Uvicorn (default port `8590`), click **+ Upload Photo** (supports JPEG, PNG, WebP, and iPhone HEIC), tap anywhere on the photo to set focus, switch lenses/apertures, inspect the raytrace and PSF gallery under **Optics**, and click **Export PNG** for full-resolution output.
+Then open the page it prints (default port `8590`). Use **New photo** for a JPEG, PNG, WebP, HEIC, or camera RAW file, including iPhone ProRAW. The editor keeps one photo at a time. Tap the photo to choose who stays sharp, switch lenses and background blur, and tap **Save** to keep a copy.
 
 ### CLI Usage
 

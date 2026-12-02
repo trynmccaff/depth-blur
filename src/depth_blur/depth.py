@@ -11,6 +11,8 @@ import torch
 from depth_pro_2 import PRESETS, create_model_and_transforms, load_rgb
 from PIL import Image
 
+from .rawio import RAW_EXTENSIONS, load_raw_rgb
+
 FULL_FRAME_DIAG_MM = math.sqrt(36.0**2 + 24.0**2)
 VALID_MODELS = tuple(PRESETS.keys())
 
@@ -68,14 +70,18 @@ def load_image_for_depth(
     """Load an RGB photo with EXIF orientation and optional longest-edge downscale.
 
     Args:
-        image_path: Path to input photo (JPEG, PNG, WebP, HEIC, etc.).
+        image_path: Path to a JPEG, PNG, WebP, HEIC, or camera RAW photo.
         max_size: If positive and the longest image edge exceeds this value,
             resize proportionally with Lanczos filtering and scale ``f_px``.
 
     Returns:
         ``(image_rgb, f_px)`` where ``f_px`` is from EXIF or ``None``.
     """
-    image_rgb, f_px = load_rgb(image_path)
+    path = Path(image_path)
+    if path.suffix.lower() in RAW_EXTENSIONS:
+        image_rgb, f_px = load_raw_rgb(path)
+    else:
+        image_rgb, f_px = load_rgb(path)
     h, w = image_rgb.shape[:2]
 
     if max_size and max_size > 0 and max(h, w) > max_size:

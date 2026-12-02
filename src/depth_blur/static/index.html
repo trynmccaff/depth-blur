@@ -152,6 +152,7 @@
       margin-left: -17px;
       margin-top: -17px;
       pointer-events: none;
+      opacity: 0;
       transition: left 0.08s ease-out, top 0.08s ease-out, opacity 0.15s;
     }
     .reticle::before {
@@ -243,6 +244,34 @@
       color: var(--muted);
       text-transform: uppercase;
       margin-bottom: 6px;
+    }
+    .plain-note {
+      margin: 8px 0 0;
+      font-size: 12.5px;
+      line-height: 1.35;
+      color: var(--muted);
+    }
+    .save-sheet {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: #0c0d10;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 16px 16px 28px;
+    }
+    .save-sheet[hidden] { display: none; }
+    .save-sheet p {
+      margin: 0;
+      font-size: 15px;
+      line-height: 1.35;
+    }
+    .save-sheet img {
+      width: 100%;
+      max-height: 72dvh;
+      object-fit: contain;
+      background: #000;
     }
     .lens-row {
       display: grid;
@@ -388,17 +417,15 @@
   <div class="app">
     <header>
       <div class="brand">
-        <div class="brand-title" id="headerTitle">PLANAR 50 · f/2.8</div>
-        <div class="brand-sub">RAW LENS EMULATION · APPLE DEPTH PRO 2</div>
+        <div class="brand-title" id="headerTitle">Planar 50 · Medium blur</div>
+        <div class="brand-sub">Tap a lens, then tap who should stay sharp</div>
       </div>
       <div class="header-actions">
-        <input id="fileInput" type="file" accept="image/*,.heic,.heif" hidden />
-        <button id="uploadBtn" type="button">+ Upload Photo</button>
-        <button id="exportBtn" class="btn-primary" type="button">Export PNG</button>
+        <input id="fileInput" type="file" accept="image/*,image/x-adobe-dng,.heic,.heif,.dng,.raw,.cr2,.cr3,.nef,.nrw,.arw,.raf,.orf,.rw2,.pef,.srw" hidden />
+        <button id="uploadBtn" type="button">New photo</button>
+        <button id="exportBtn" class="btn-primary" type="button">Save</button>
       </div>
     </header>
-
-    <div class="photo-strip" id="photoStrip"></div>
 
     <div class="stage-wrap" id="stageWrap">
       <div class="image-box" id="imageBox">
@@ -413,68 +440,60 @@
 
     <div class="stage-tools">
       <div class="stage-tools-left">
-        <button id="compareBtn" type="button" title="Toggle original photo">Original</button>
-        <button id="depthBtn" type="button" title="View Depth Pro 2 metric depth map">Depth Map</button>
-        <button id="opticsBtn" type="button" title="View lens raytrace & 7-wavelength PSF gallery">Optics</button>
-        <button id="autoFocusBtn" type="button" title="Auto-select subject">Auto Focus</button>
+        <button id="compareBtn" type="button">See original</button>
       </div>
       <div class="stage-tools-right">
-        <span class="hint" id="focusReadout">Tap photo to focus</span>
+        <span class="hint" id="focusReadout">Tap who should stay sharp</span>
       </div>
     </div>
 
     <div class="panel">
       <div>
         <div class="section-head">
-          <span>Lens Prescription (7-λ Ray-Traced)</span>
-          <span id="nativeInfo">—</span>
+          <span>Lens</span>
         </div>
         <div class="lens-row" id="lensRow"></div>
       </div>
 
-      <div class="controls-grid">
-        <div>
-          <div class="section-head"><span>Aperture</span></div>
-          <div class="pill-row" id="apertureRow"></div>
+      <div>
+        <div class="section-head">
+          <span>Background blur</span>
+          <span id="blurHint">Medium</span>
         </div>
-        <div>
-          <div class="section-head"><span>Distance Mapping</span></div>
-          <div class="pill-row" id="distanceRow">
-            <button type="button" class="pill active" data-dist="equiv-mag">Equiv. Mag</button>
-            <button type="button" class="pill" data-dist="real-dist">Real Dist</button>
-          </div>
-        </div>
+        <div class="pill-row" id="apertureRow"></div>
+        <p class="plain-note">One distance stays sharp. If one person is closer, pick Less or Little so both stay sharp.</p>
       </div>
 
       <div class="fine-row">
         <label class="slider-wrap">
-          <span>Highlight Bloom</span>
+          <span>Glow on lights</span>
           <input id="bloomSlider" type="range" min="0" max="0.8" step="0.05" value="0.25" />
           <span id="bloomVal" style="min-width:30px;text-align:right;color:var(--text);">0.25</span>
         </label>
         <label class="toggle-label">
           <input id="vigToggle" type="checkbox" checked />
-          <span>Optical Vignetting</span>
+          <span>Darken the corners</span>
         </label>
       </div>
     </div>
   </div>
 
-  <div class="modal-backdrop" id="opticsModal">
-    <div class="modal">
-      <div class="modal-head">
-        <strong id="opticsTitle">Lens Optics</strong>
-        <button id="closeOpticsBtn" type="button">Close</button>
-      </div>
-      <img id="diagramImg" alt="Lens prescription raytrace" />
-      <img id="psfImg" alt="7-wavelength polychromatic PSF gallery" />
-    </div>
+  <div class="save-sheet" id="saveSheet" hidden>
+    <p>Touch and hold the photo, then tap Add to Photos.</p>
+    <img id="saveSheetImg" alt="Photo ready to save" />
+    <button id="saveSheetClose" type="button">Close</button>
   </div>
 
   <script>
-    const APERTURES = [1.4, 2.0, 2.8, 4.0, 5.6];
+    const APERTURES = [
+      { value: 1.4, label: "Most" },
+      { value: 2.0, label: "More" },
+      { value: 2.8, label: "Medium" },
+      { value: 4.0, label: "Less" },
+      { value: 5.6, label: "Little" },
+    ];
     const LENS_META = [
-      { key: "bypass", brand: "BYPASS", short_name: "NATIVE", subtitle: "ORIGINAL PHOTO" },
+      { key: "bypass", brand: "PHONE", short_name: "NO BLUR", subtitle: "AS SHOT" },
       { key: "summilux-35", brand: "LEICA", short_name: "SUMMILUX 35", subtitle: "35MM · ASPH" },
       { key: "planar-50", brand: "ZEISS", short_name: "PLANAR 50", subtitle: "50MM · T*" },
       { key: "nikkor-85", brand: "NIKON", short_name: "NIKKOR 85", subtitle: "85MM · f/1.4S" },
@@ -494,6 +513,8 @@
       viewMode: "render", // "render" | "original" | "depth"
       lastRenderUrl: null,
       abortCtrl: null,
+      saveFile: null,
+      saveUrl: null,
     };
 
     const $ = (id) => document.getElementById(id);
@@ -507,37 +528,22 @@
       if (msg !== undefined) $("statusText").textContent = msg;
     }
 
+    function blurLabel() {
+      const match = APERTURES.find((ap) => Math.abs(ap.value - state.fStop) < 0.01);
+      return match ? match.label : "Medium";
+    }
+
     function updateHeader() {
       const meta = LENS_META.find((l) => l.key === state.lens) || LENS_META[2];
       $("headerTitle").textContent =
-        state.lens === "bypass"
-          ? "BYPASS · NATIVE"
-          : `${meta.short_name} · f/${state.fStop.toFixed(1)}`;
-      const p = currentPhoto();
-      if (p) {
-        $("nativeInfo").textContent = `Source: ${p.f_35mm} mm (${p.f_source}) · ${p.width}×${p.height}`;
-      }
+        state.lens === "bypass" ? "No blur" : `${meta.short_name} · ${blurLabel()} blur`;
+      $("blurHint").textContent = blurLabel();
       $("reticle").style.left = `${(state.fx * 100).toFixed(2)}%`;
       $("reticle").style.top = `${(state.fy * 100).toFixed(2)}%`;
-      $("reticle").style.opacity = state.viewMode === "depth" ? "0" : "1";
-
       $("compareBtn").classList.toggle("btn-active", state.viewMode === "original");
-      $("depthBtn").classList.toggle("btn-active", state.viewMode === "depth");
-      $("opticsBtn").disabled = state.lens === "bypass";
     }
 
     function renderControls() {
-      const strip = $("photoStrip");
-      strip.innerHTML = "";
-      for (const p of state.photos) {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.className = "photo-chip" + (p.id === state.photoId ? " active" : "");
-        b.textContent = p.label;
-        b.onclick = () => selectPhoto(p.id);
-        strip.appendChild(b);
-      }
-
       const lensRow = $("lensRow");
       lensRow.innerHTML = "";
       for (const l of LENS_META) {
@@ -563,19 +569,15 @@
       for (const ap of APERTURES) {
         const b = document.createElement("button");
         b.type = "button";
-        b.className = "pill" + (Math.abs(ap - state.fStop) < 0.01 ? " active" : "");
-        b.textContent = `f/${ap.toFixed(1)}`;
+        b.className = "pill" + (Math.abs(ap.value - state.fStop) < 0.01 ? " active" : "");
+        b.textContent = ap.label;
         b.onclick = () => {
-          state.fStop = ap;
+          state.fStop = ap.value;
           state.viewMode = "render";
           renderControls();
           triggerRender();
         };
         apRow.appendChild(b);
-      }
-
-      for (const btn of $("distanceRow").querySelectorAll("button")) {
-        btn.classList.toggle("active", btn.dataset.dist === state.distanceMode);
       }
       updateHeader();
     }
@@ -594,8 +596,17 @@
       triggerRender();
     }
 
+    function clearPendingSave() {
+      if (state.saveUrl) URL.revokeObjectURL(state.saveUrl);
+      state.saveFile = null;
+      state.saveUrl = null;
+      $("exportBtn").textContent = "Save";
+      $("saveSheet").hidden = true;
+    }
+
     async function triggerRender() {
       if (!state.photoId) return;
+      clearPendingSave();
       updateHeader();
 
       if (state.viewMode === "original") {
@@ -603,19 +614,12 @@
         setBusy(false, "Original photo");
         return;
       }
-      if (state.viewMode === "depth") {
-        setBusy(true, "Loading depth map...");
-        $("previewImg").src =
-          `/api/photos/${encodeURIComponent(state.photoId)}/depth?fx=${state.fx.toFixed(4)}&fy=${state.fy.toFixed(4)}&_=${Date.now()}`;
-        $("previewImg").onload = () => setBusy(false, `Depth Pro 2 · Focus ${state.focusDepthM ?? "?"} m`);
-        return;
-      }
 
       if (state.abortCtrl) state.abortCtrl.abort();
       const ctrl = new AbortController();
       state.abortCtrl = ctrl;
 
-      setBusy(true, "Ray-tracing...");
+      setBusy(true, "Working on the photo...");
       try {
         const resp = await fetch(`/api/photos/${encodeURIComponent(state.photoId)}/render`, {
           method: "POST",
@@ -636,18 +640,15 @@
           const err = await resp.text();
           throw new Error(err || resp.statusText);
         }
-        const ms = Number(resp.headers.get("X-Render-Ms") || "0");
-        const depthM = resp.headers.get("X-Focus-Depth-M") || "?";
-        const bgPx = resp.headers.get("X-Max-Bg-Px") || "0";
+        const depthM = resp.headers.get("X-Focus-Depth-M") || "";
         const blob = await resp.blob();
         const url = URL.createObjectURL(blob);
         if (state.lastRenderUrl) URL.revokeObjectURL(state.lastRenderUrl);
         state.lastRenderUrl = url;
         state.focusDepthM = depthM;
         $("previewImg").src = url;
-        const tLabel = ms >= 1000 ? `${(ms / 1000).toFixed(2)} s` : `${ms} ms`;
-        setBusy(false, `${tLabel} · ${depthM} m`);
-        $("focusReadout").textContent = `Focus: ${depthM} m · max bg ${bgPx} px · Tap photo to refocus`;
+        setBusy(false, "Ready");
+        $("focusReadout").textContent = "Tap who should stay sharp";
       } catch (e) {
         if (e.name === "AbortError") return;
         setBusy(false, `Error: ${e.message}`);
@@ -665,6 +666,7 @@
       state.fy = fy;
       $("reticle").style.left = `${(fx * 100).toFixed(2)}%`;
       $("reticle").style.top = `${(fy * 100).toFixed(2)}%`;
+      $("reticle").style.opacity = commit ? "0" : "1";
       if (commit) {
         if (state.viewMode === "original") state.viewMode = "render";
         triggerRender();
@@ -686,36 +688,16 @@
       dragging = false;
       setFocusFromPointer(ev, true);
     });
+    box.addEventListener("pointercancel", () => {
+      dragging = false;
+      $("reticle").style.opacity = "0";
+    });
 
     // Buttons & controls
     $("compareBtn").onclick = () => {
       state.viewMode = state.viewMode === "original" ? "render" : "original";
       triggerRender();
     };
-    $("depthBtn").onclick = () => {
-      state.viewMode = state.viewMode === "depth" ? "render" : "depth";
-      triggerRender();
-    };
-    $("autoFocusBtn").onclick = async () => {
-      if (!state.photoId) return;
-      const r = await fetch(`/api/photos/${encodeURIComponent(state.photoId)}/autofocus`);
-      if (!r.ok) return;
-      const data = await r.json();
-      state.fx = data.fx;
-      state.fy = data.fy;
-      state.focusDepthM = data.depth_m;
-      state.viewMode = "render";
-      triggerRender();
-    };
-
-    for (const btn of $("distanceRow").querySelectorAll("button")) {
-      btn.onclick = () => {
-        state.distanceMode = btn.dataset.dist;
-        state.viewMode = "render";
-        renderControls();
-        triggerRender();
-      };
-    }
 
     let bloomTimer = null;
     $("bloomSlider").oninput = (e) => {
@@ -734,21 +716,14 @@
       triggerRender();
     };
 
-    // Optics modal
-    $("opticsBtn").onclick = () => {
-      if (state.lens === "bypass") return;
-      const meta = LENS_META.find((l) => l.key === state.lens);
-      $("opticsTitle").textContent = `${meta.brand} ${meta.short_name} — Optical Prescription & 7-λ PSF Gallery`;
-      $("diagramImg").src = `/api/lenses/${state.lens}/diagram`;
-      $("psfImg").src = `/api/lenses/${state.lens}/psf`;
-      $("opticsModal").classList.add("open");
-    };
-    $("closeOpticsBtn").onclick = () => $("opticsModal").classList.remove("open");
-    $("opticsModal").onclick = (e) => {
-      if (e.target === $("opticsModal")) $("opticsModal").classList.remove("open");
-    };
+    function errorText(body, fallback) {
+      try {
+        const parsed = JSON.parse(body);
+        if (parsed && parsed.detail) return String(parsed.detail);
+      } catch (_) { /* body is not JSON */ }
+      return body || fallback;
+    }
 
-    // Upload new photo (runs Depth Pro 2 once and caches it)
     $("uploadBtn").onclick = () => $("fileInput").click();
     $("fileInput").onchange = async (e) => {
       const file = e.target.files[0];
@@ -756,31 +731,75 @@
       const fd = new FormData();
       fd.append("file", file);
       $("uploadBtn").disabled = true;
-      setBusy(true, "Running Apple Depth Pro 2 on uploaded photo (~15–25 s)...");
+      setBusy(true, "Reading the photo. This takes about half a minute.");
       try {
         const resp = await fetch("/api/photos", { method: "POST", body: fd });
         if (!resp.ok) {
-          const t = await resp.text();
-          throw new Error(t || resp.statusText);
+          throw new Error(errorText(await resp.text(), resp.statusText));
         }
         const photo = await resp.json();
-        const existingIdx = state.photos.findIndex((p) => p.id === photo.id);
-        if (existingIdx >= 0) state.photos[existingIdx] = photo;
-        else state.photos.unshift(photo);
+        state.photos = [photo];
         selectPhoto(photo.id);
       } catch (err) {
-        setBusy(false, `Upload failed: ${err.message}`);
+        setBusy(false, `Could not open that photo: ${err.message}`);
       } finally {
         $("uploadBtn").disabled = false;
         e.target.value = "";
       }
     };
 
-    // Full-res lossless PNG export
+    async function jpegFileFromBlob(blob) {
+      const bitmap = await createImageBitmap(blob);
+      const canvas = document.createElement("canvas");
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      canvas.getContext("2d").drawImage(bitmap, 0, 0);
+      bitmap.close();
+      const jpeg = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.95));
+      if (!jpeg) throw new Error("Could not prepare the photo.");
+      return new File([jpeg], "photo.jpg", { type: "image/jpeg" });
+    }
+
+    function showHoldToSave(file) {
+      if (state.saveUrl) URL.revokeObjectURL(state.saveUrl);
+      state.saveUrl = URL.createObjectURL(file);
+      $("saveSheetImg").src = state.saveUrl;
+      $("saveSheet").hidden = false;
+      setBusy(false, "Touch and hold the photo, then tap Add to Photos.");
+    }
+
+    async function shareReadyPhoto() {
+      const file = state.saveFile;
+      if (!file) return;
+      if (!(navigator.canShare && navigator.canShare({ files: [file] }))) {
+        showHoldToSave(file);
+        return;
+      }
+      try {
+        await navigator.share({ files: [file] });
+        setBusy(false, "Choose Save Image. That puts it in your camera roll.");
+      } catch (err) {
+        if (err.name === "AbortError") {
+          setBusy(false, "Not saved");
+          return;
+        }
+        showHoldToSave(file);
+      }
+    }
+
+    $("saveSheetClose").onclick = () => {
+      $("saveSheet").hidden = true;
+      setBusy(false, "Ready");
+    };
+
     $("exportBtn").onclick = async () => {
       if (!state.photoId) return;
+      if (state.saveFile) {
+        await shareReadyPhoto();
+        return;
+      }
       $("exportBtn").disabled = true;
-      setBusy(true, "Rendering full-resolution PNG...");
+      setBusy(true, "Preparing the photo...");
       try {
         const resp = await fetch(`/api/photos/${encodeURIComponent(state.photoId)}/render`, {
           method: "POST",
@@ -796,18 +815,12 @@
             quality: "full",
           }),
         });
-        if (!resp.ok) throw new Error(await resp.text());
-        const blob = await resp.blob();
-        const p = currentPhoto();
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(blob);
-        a.download = `${(p?.label || state.photoId).replace(/[^a-zA-Z0-9_-]/g, "_")}_${state.lens}_f${state.fStop.toFixed(1)}.png`;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-        const ms = Number(resp.headers.get("X-Render-Ms") || "0");
-        setBusy(false, `Exported full-res (${(ms / 1000).toFixed(2)} s)`);
+        if (!resp.ok) throw new Error(errorText(await resp.text(), resp.statusText));
+        state.saveFile = await jpegFileFromBlob(await resp.blob());
+        $("exportBtn").textContent = "Add to camera roll";
+        setBusy(false, "Tap Add to camera roll, then Save Image.");
       } catch (err) {
-        setBusy(false, `Export failed: ${err.message}`);
+        setBusy(false, `Could not save: ${err.message}`);
       } finally {
         $("exportBtn").disabled = false;
       }
@@ -817,11 +830,7 @@
       const resp = await fetch("/api/photos");
       state.photos = await resp.json();
       renderControls();
-      if (state.photos.length > 0) {
-        selectPhoto(state.photos[0].id);
-      } else {
-        setBusy(false, "Upload a photo to begin");
-      }
+      setBusy(false, "Choose a photo to begin");
     }
     init();
   </script>

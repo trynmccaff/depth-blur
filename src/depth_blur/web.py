@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 
 from .depth import DepthResult, estimate_depth
 from .optics import select_focus
+from .rawio import SUPPORTED_EXTENSIONS, extension_for_upload
 from .raytrace import (
     LENS_PRESETS,
     render_lens_diagram_png,
@@ -33,7 +34,8 @@ CACHE_DIR = PROJECT_ROOT / "outputs" / "depth_cache"
 UPLOAD_DIR = PROJECT_ROOT / "outputs" / "web_uploads"
 OPTICS_CACHE_DIR = PROJECT_ROOT / "outputs" / "optics_cache"
 
-SUPPORTED_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif"}
+SUPPORTED_EXTS = SUPPORTED_EXTENSIONS
+MAX_UPLOAD_BYTES = 160 * 1024 * 1024
 
 
 @dataclass
@@ -144,6 +146,29 @@ class PhotoStore:
             self._order.append(photo_id)
         return entry
 
+    def forget_saved_uploads(self) -> None:
+        """Drop every uploaded photo from memory and disk. The editor keeps one photo at a time."""
+        with self._depth_lock:
+            self._photos.clear()
+            self._order.clear()
+            sample_stems = {
+                p.stem
+                for p in (PROJECT_ROOT / "samples").glob("*")
+                if p.is_file() and not p.name.startswith(".")
+            }
+            for up in UPLOAD_DIR.glob("*"):
+                if not up.is_file() or up.name.startswith("."):
+                    continue
+                cache = CACHE_DIR / f"{up.stem}.npz"
+                cache.unlink(missing_ok=True)
+                up.unlink(missing_ok=True)
+            for cache in CACHE_DIR.glob("*.npz"):
+                stem = cache.stem
+                if stem in sample_stems:
+                    continue
+                if len(stem) > 11 and all(c in "0123456789abcdef" for c in stem[:10]) and stem[10] == "_":
+                    cache.unlink(missing_ok=True)
+
     def preload_defaults(self) -> None:
         # Auto-load any local sample images that already have a cached depth map
         samples_dir = PROJECT_ROOT / "samples"
@@ -227,7 +252,7 @@ def _encode_image(rgb: np.ndarray, fmt: str = "jpeg", quality: int = 92) -> byte
 def create_app(model_name: str = "depthpro2-b") -> FastAPI:
     app = FastAPI(title="Depth Blur — Ray-Traced Lens Simulator")
     store = PhotoStore(model_name=model_name)
-    store.preload_defaults()
+    store.forget_saved_uploads()
 
     @app.get("/", response_class=HTMLResponse)
     def index() -> HTMLResponse:
@@ -256,13 +281,12 @@ def create_app(model_name: str = "depthpro2-b") -> FastAPI:
         raw = await file.read()
         if not raw:
             raise HTTPException(status_code=400, detail="Empty file.")
-        if len(raw) > 40 * 1024 * 1024:
-            raise HTTPException(status_code=413, detail="Image too large (max 40 MB).")
+        if len(raw) > MAX_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail="Image too large (max 160 MB).")
 
         orig_name = Path(file.filename or "photo.jpg").name
-        ext = Path(orig_name).suffix.lower() or ".jpg"
-        if ext not in (".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif"):
-            ext = ".jpg"
+        ext = extension_for_upload(orig_name, file.content_type, raw)
+        store.forget_saved_uploads()
         stem_safe = "".join(c for c in Path(orig_name).stem if c.isalnum() or c in ("-", "_"))[:32] or "photo"
         digest = hashlib.sha1(raw).hexdigest()[:10]
         photo_id = f"{digest}_{stem_safe}"
@@ -274,7 +298,8 @@ def create_app(model_name: str = "depthpro2-b") -> FastAPI:
         try:
             entry = store.load_or_register(photo_id, stem_safe, save_path)
         except Exception as exc:
-            raise HTTPException(status_code=400, detail=f"Failed to process photo: {exc}") from exc
+            save_path.unlink(missing_ok=True)
+            raise HTTPException(status_code=400, detail=f"Could not read that photo: {exc}") from exc
 
         h, w = entry.full.image_rgb.shape[:2]
         return {
