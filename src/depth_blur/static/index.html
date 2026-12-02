@@ -1,0 +1,829 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>RAW LENS EMULATION — Depth Pro 2</title>
+  <style>
+    :root {
+      --bg: #0c0d10;
+      --surface: #15171c;
+      --surface-2: #1e2129;
+      --border: #2a2e38;
+      --text: #f2f3f5;
+      --muted: #8c92a0;
+      --accent: #f59e0b;
+      --accent-soft: rgba(245, 158, 11, 0.16);
+      --green: #34d399;
+      --radius: 12px;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+      min-height: 100dvh;
+    }
+    .app {
+      max-width: 920px;
+      margin: 0 auto;
+      padding: 12px 14px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 4px 2px;
+    }
+    .brand {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .brand-title {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--text);
+    }
+    .brand-sub {
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      color: var(--muted);
+    }
+    .header-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    button, .btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      border-radius: 9px;
+      padding: 7px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.12s, border-color 0.12s, opacity 0.12s;
+    }
+    button:hover { border-color: #424857; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--accent);
+      color: #111;
+      border-color: var(--accent);
+    }
+    .btn-primary:hover { background: #fbbf24; border-color: #fbbf24; }
+    .btn-active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    /* Photo strip */
+    .photo-strip {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+      scrollbar-width: none;
+    }
+    .photo-strip::-webkit-scrollbar { display: none; }
+    .photo-chip {
+      flex: 0 0 auto;
+      font-size: 12px;
+      padding: 6px 11px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .photo-chip.active {
+      background: var(--surface-2);
+      border-color: var(--accent);
+      color: var(--text);
+    }
+
+    /* Stage */
+    .stage-wrap {
+      position: relative;
+      background: #060709;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      min-height: 360px;
+      max-height: 62dvh;
+      user-select: none;
+      touch-action: none;
+    }
+    .image-box {
+      position: relative;
+      display: inline-flex;
+      max-width: 100%;
+      max-height: 62dvh;
+      cursor: crosshair;
+    }
+    .image-box img {
+      display: block;
+      max-width: 100%;
+      max-height: 62dvh;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+    }
+    .reticle {
+      position: absolute;
+      width: 34px;
+      height: 34px;
+      margin-left: -17px;
+      margin-top: -17px;
+      pointer-events: none;
+      transition: left 0.08s ease-out, top 0.08s ease-out, opacity 0.15s;
+    }
+    .reticle::before {
+      content: "";
+      position: absolute;
+      inset: 5px;
+      border: 2px solid var(--accent);
+      border-radius: 50%;
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7), inset 0 0 0 1px rgba(0, 0, 0, 0.45);
+    }
+    .reticle::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 4px;
+      height: 4px;
+      margin: -2px 0 0 -2px;
+      background: var(--accent);
+      border-radius: 50%;
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7);
+    }
+    .status-badge {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      background: rgba(12, 13, 16, 0.78);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 999px;
+      padding: 5px 10px;
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      pointer-events: none;
+    }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+    }
+    .dot.busy {
+      background: var(--accent);
+      animation: pulse 0.9s infinite ease-in-out;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 0.35; transform: scale(0.85); }
+      50% { opacity: 1; transform: scale(1.15); }
+    }
+    .stage-tools {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .stage-tools-left, .stage-tools-right {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .hint {
+      font-size: 12px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Controls panel */
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .section-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+    .lens-row {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+    }
+    @media (max-width: 600px) {
+      .lens-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    .lens-card {
+      text-align: left;
+      padding: 10px 11px;
+      border-radius: 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      cursor: pointer;
+    }
+    .lens-card.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .lens-brand {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+    }
+    .lens-card.active .lens-brand { color: var(--accent); }
+    .lens-name {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .lens-sub {
+      font-size: 10.5px;
+      color: var(--muted);
+      letter-spacing: 0.04em;
+    }
+
+    .controls-grid {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 12px;
+    }
+    @media (max-width: 640px) {
+      .controls-grid { grid-template-columns: 1fr; }
+    }
+    .pill-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .pill {
+      flex: 1 1 auto;
+      justify-content: center;
+      padding: 8px 10px;
+      font-size: 12.5px;
+      font-variant-numeric: tabular-nums;
+      background: var(--surface-2);
+    }
+    .pill.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #111;
+    }
+
+    .fine-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      padding-top: 6px;
+      border-top: 1px solid var(--border);
+    }
+    .slider-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex: 1 1 220px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .slider-wrap input[type="range"] {
+      flex: 1;
+      accent-color: var(--accent);
+    }
+    .toggle-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12.5px;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .toggle-label input { accent-color: var(--accent); width: 15px; height: 15px; }
+
+    /* Optics modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.78);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      max-width: 860px;
+      width: 100%;
+      max-height: 90dvh;
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .modal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .modal img {
+      width: 100%;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0b0c10;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="brand">
+        <div class="brand-title" id="headerTitle">PLANAR 50 · f/2.8</div>
+        <div class="brand-sub">RAW LENS EMULATION · APPLE DEPTH PRO 2</div>
+      </div>
+      <div class="header-actions">
+        <input id="fileInput" type="file" accept="image/*,.heic,.heif" hidden />
+        <button id="uploadBtn" type="button">+ Upload Photo</button>
+        <button id="exportBtn" class="btn-primary" type="button">Export PNG</button>
+      </div>
+    </header>
+
+    <div class="photo-strip" id="photoStrip"></div>
+
+    <div class="stage-wrap" id="stageWrap">
+      <div class="image-box" id="imageBox">
+        <img id="previewImg" alt="Lens simulation preview" draggable="false" />
+        <div class="reticle" id="reticle" style="left:50%;top:50%;"></div>
+      </div>
+      <div class="status-badge">
+        <span class="dot" id="statusDot"></span>
+        <span id="statusText">Loading...</span>
+      </div>
+    </div>
+
+    <div class="stage-tools">
+      <div class="stage-tools-left">
+        <button id="compareBtn" type="button" title="Toggle original photo">Original</button>
+        <button id="depthBtn" type="button" title="View Depth Pro 2 metric depth map">Depth Map</button>
+        <button id="opticsBtn" type="button" title="View lens raytrace & 7-wavelength PSF gallery">Optics</button>
+        <button id="autoFocusBtn" type="button" title="Auto-select subject">Auto Focus</button>
+      </div>
+      <div class="stage-tools-right">
+        <span class="hint" id="focusReadout">Tap photo to focus</span>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div>
+        <div class="section-head">
+          <span>Lens Prescription (7-λ Ray-Traced)</span>
+          <span id="nativeInfo">—</span>
+        </div>
+        <div class="lens-row" id="lensRow"></div>
+      </div>
+
+      <div class="controls-grid">
+        <div>
+          <div class="section-head"><span>Aperture</span></div>
+          <div class="pill-row" id="apertureRow"></div>
+        </div>
+        <div>
+          <div class="section-head"><span>Distance Mapping</span></div>
+          <div class="pill-row" id="distanceRow">
+            <button type="button" class="pill active" data-dist="equiv-mag">Equiv. Mag</button>
+            <button type="button" class="pill" data-dist="real-dist">Real Dist</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="fine-row">
+        <label class="slider-wrap">
+          <span>Highlight Bloom</span>
+          <input id="bloomSlider" type="range" min="0" max="0.8" step="0.05" value="0.25" />
+          <span id="bloomVal" style="min-width:30px;text-align:right;color:var(--text);">0.25</span>
+        </label>
+        <label class="toggle-label">
+          <input id="vigToggle" type="checkbox" checked />
+          <span>Optical Vignetting</span>
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="opticsModal">
+    <div class="modal">
+      <div class="modal-head">
+        <strong id="opticsTitle">Lens Optics</strong>
+        <button id="closeOpticsBtn" type="button">Close</button>
+      </div>
+      <img id="diagramImg" alt="Lens prescription raytrace" />
+      <img id="psfImg" alt="7-wavelength polychromatic PSF gallery" />
+    </div>
+  </div>
+
+  <script>
+    const APERTURES = [1.4, 2.0, 2.8, 4.0, 5.6];
+    const LENS_META = [
+      { key: "bypass", brand: "BYPASS", short_name: "NATIVE", subtitle: "ORIGINAL PHOTO" },
+      { key: "summilux-35", brand: "LEICA", short_name: "SUMMILUX 35", subtitle: "35MM · ASPH" },
+      { key: "planar-50", brand: "ZEISS", short_name: "PLANAR 50", subtitle: "50MM · T*" },
+      { key: "nikkor-85", brand: "NIKON", short_name: "NIKKOR 85", subtitle: "85MM · f/1.4S" },
+    ];
+
+    const state = {
+      photos: [],
+      photoId: null,
+      lens: "planar-50",
+      fStop: 2.8,
+      distanceMode: "equiv-mag",
+      fx: 0.5,
+      fy: 0.5,
+      focusDepthM: null,
+      highlightBoost: 0.25,
+      vignetting: true,
+      viewMode: "render", // "render" | "original" | "depth"
+      lastRenderUrl: null,
+      abortCtrl: null,
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function currentPhoto() {
+      return state.photos.find((p) => p.id === state.photoId) || null;
+    }
+
+    function setBusy(busy, msg) {
+      $("statusDot").classList.toggle("busy", busy);
+      if (msg !== undefined) $("statusText").textContent = msg;
+    }
+
+    function updateHeader() {
+      const meta = LENS_META.find((l) => l.key === state.lens) || LENS_META[2];
+      $("headerTitle").textContent =
+        state.lens === "bypass"
+          ? "BYPASS · NATIVE"
+          : `${meta.short_name} · f/${state.fStop.toFixed(1)}`;
+      const p = currentPhoto();
+      if (p) {
+        $("nativeInfo").textContent = `Source: ${p.f_35mm} mm (${p.f_source}) · ${p.width}×${p.height}`;
+      }
+      $("reticle").style.left = `${(state.fx * 100).toFixed(2)}%`;
+      $("reticle").style.top = `${(state.fy * 100).toFixed(2)}%`;
+      $("reticle").style.opacity = state.viewMode === "depth" ? "0" : "1";
+
+      $("compareBtn").classList.toggle("btn-active", state.viewMode === "original");
+      $("depthBtn").classList.toggle("btn-active", state.viewMode === "depth");
+      $("opticsBtn").disabled = state.lens === "bypass";
+    }
+
+    function renderControls() {
+      const strip = $("photoStrip");
+      strip.innerHTML = "";
+      for (const p of state.photos) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "photo-chip" + (p.id === state.photoId ? " active" : "");
+        b.textContent = p.label;
+        b.onclick = () => selectPhoto(p.id);
+        strip.appendChild(b);
+      }
+
+      const lensRow = $("lensRow");
+      lensRow.innerHTML = "";
+      for (const l of LENS_META) {
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className = "lens-card" + (l.key === state.lens ? " active" : "");
+        card.innerHTML = `
+          <span class="lens-brand">${l.brand}</span>
+          <span class="lens-name">${l.short_name}</span>
+          <span class="lens-sub">${l.subtitle}</span>
+        `;
+        card.onclick = () => {
+          state.lens = l.key;
+          state.viewMode = "render";
+          renderControls();
+          triggerRender();
+        };
+        lensRow.appendChild(card);
+      }
+
+      const apRow = $("apertureRow");
+      apRow.innerHTML = "";
+      for (const ap of APERTURES) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "pill" + (Math.abs(ap - state.fStop) < 0.01 ? " active" : "");
+        b.textContent = `f/${ap.toFixed(1)}`;
+        b.onclick = () => {
+          state.fStop = ap;
+          state.viewMode = "render";
+          renderControls();
+          triggerRender();
+        };
+        apRow.appendChild(b);
+      }
+
+      for (const btn of $("distanceRow").querySelectorAll("button")) {
+        btn.classList.toggle("active", btn.dataset.dist === state.distanceMode);
+      }
+      updateHeader();
+    }
+
+    function selectPhoto(photoId) {
+      const p = state.photos.find((x) => x.id === photoId);
+      if (!p) return;
+      state.photoId = p.id;
+      state.fx = p.default_fx;
+      state.fy = p.default_fy;
+      state.focusDepthM = p.default_depth_m;
+      state.viewMode = "render";
+      renderControls();
+      // Show original immediately while first lens render computes
+      $("previewImg").src = `/api/photos/${encodeURIComponent(p.id)}/original?quality=preview`;
+      triggerRender();
+    }
+
+    async function triggerRender() {
+      if (!state.photoId) return;
+      updateHeader();
+
+      if (state.viewMode === "original") {
+        $("previewImg").src = `/api/photos/${encodeURIComponent(state.photoId)}/original?quality=preview`;
+        setBusy(false, "Original photo");
+        return;
+      }
+      if (state.viewMode === "depth") {
+        setBusy(true, "Loading depth map...");
+        $("previewImg").src =
+          `/api/photos/${encodeURIComponent(state.photoId)}/depth?fx=${state.fx.toFixed(4)}&fy=${state.fy.toFixed(4)}&_=${Date.now()}`;
+        $("previewImg").onload = () => setBusy(false, `Depth Pro 2 · Focus ${state.focusDepthM ?? "?"} m`);
+        return;
+      }
+
+      if (state.abortCtrl) state.abortCtrl.abort();
+      const ctrl = new AbortController();
+      state.abortCtrl = ctrl;
+
+      setBusy(true, "Ray-tracing...");
+      try {
+        const resp = await fetch(`/api/photos/${encodeURIComponent(state.photoId)}/render`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: ctrl.signal,
+          body: JSON.stringify({
+            lens: state.lens,
+            f_stop: state.fStop,
+            distance_mode: state.distanceMode,
+            fx: state.fx,
+            fy: state.fy,
+            highlight_boost: state.highlightBoost,
+            vignetting: state.vignetting,
+            quality: "preview",
+          }),
+        });
+        if (!resp.ok) {
+          const err = await resp.text();
+          throw new Error(err || resp.statusText);
+        }
+        const ms = Number(resp.headers.get("X-Render-Ms") || "0");
+        const depthM = resp.headers.get("X-Focus-Depth-M") || "?";
+        const bgPx = resp.headers.get("X-Max-Bg-Px") || "0";
+        const blob = await resp.blob();
+        const url = URL.createObjectURL(blob);
+        if (state.lastRenderUrl) URL.revokeObjectURL(state.lastRenderUrl);
+        state.lastRenderUrl = url;
+        state.focusDepthM = depthM;
+        $("previewImg").src = url;
+        const tLabel = ms >= 1000 ? `${(ms / 1000).toFixed(2)} s` : `${ms} ms`;
+        setBusy(false, `${tLabel} · ${depthM} m`);
+        $("focusReadout").textContent = `Focus: ${depthM} m · max bg ${bgPx} px · Tap photo to refocus`;
+      } catch (e) {
+        if (e.name === "AbortError") return;
+        setBusy(false, `Error: ${e.message}`);
+      }
+    }
+
+    // Tap / click / drag focus reticle on photo
+    let dragging = false;
+    function setFocusFromPointer(ev, commit) {
+      const rect = $("previewImg").getBoundingClientRect();
+      if (rect.width < 10 || rect.height < 10) return;
+      const fx = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+      const fy = Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height));
+      state.fx = fx;
+      state.fy = fy;
+      $("reticle").style.left = `${(fx * 100).toFixed(2)}%`;
+      $("reticle").style.top = `${(fy * 100).toFixed(2)}%`;
+      if (commit) {
+        if (state.viewMode === "original") state.viewMode = "render";
+        triggerRender();
+      }
+    }
+
+    const box = $("imageBox");
+    box.addEventListener("pointerdown", (ev) => {
+      dragging = true;
+      box.setPointerCapture(ev.pointerId);
+      setFocusFromPointer(ev, false);
+    });
+    box.addEventListener("pointermove", (ev) => {
+      if (!dragging) return;
+      setFocusFromPointer(ev, false);
+    });
+    box.addEventListener("pointerup", (ev) => {
+      if (!dragging) return;
+      dragging = false;
+      setFocusFromPointer(ev, true);
+    });
+
+    // Buttons & controls
+    $("compareBtn").onclick = () => {
+      state.viewMode = state.viewMode === "original" ? "render" : "original";
+      triggerRender();
+    };
+    $("depthBtn").onclick = () => {
+      state.viewMode = state.viewMode === "depth" ? "render" : "depth";
+      triggerRender();
+    };
+    $("autoFocusBtn").onclick = async () => {
+      if (!state.photoId) return;
+      const r = await fetch(`/api/photos/${encodeURIComponent(state.photoId)}/autofocus`);
+      if (!r.ok) return;
+      const data = await r.json();
+      state.fx = data.fx;
+      state.fy = data.fy;
+      state.focusDepthM = data.depth_m;
+      state.viewMode = "render";
+      triggerRender();
+    };
+
+    for (const btn of $("distanceRow").querySelectorAll("button")) {
+      btn.onclick = () => {
+        state.distanceMode = btn.dataset.dist;
+        state.viewMode = "render";
+        renderControls();
+        triggerRender();
+      };
+    }
+
+    let bloomTimer = null;
+    $("bloomSlider").oninput = (e) => {
+      state.highlightBoost = parseFloat(e.target.value);
+      $("bloomVal").textContent = state.highlightBoost.toFixed(2);
+      clearTimeout(bloomTimer);
+      bloomTimer = setTimeout(() => {
+        state.viewMode = "render";
+        triggerRender();
+      }, 140);
+    };
+
+    $("vigToggle").onchange = (e) => {
+      state.vignetting = e.target.checked;
+      state.viewMode = "render";
+      triggerRender();
+    };
+
+    // Optics modal
+    $("opticsBtn").onclick = () => {
+      if (state.lens === "bypass") return;
+      const meta = LENS_META.find((l) => l.key === state.lens);
+      $("opticsTitle").textContent = `${meta.brand} ${meta.short_name} — Optical Prescription & 7-λ PSF Gallery`;
+      $("diagramImg").src = `/api/lenses/${state.lens}/diagram`;
+      $("psfImg").src = `/api/lenses/${state.lens}/psf`;
+      $("opticsModal").classList.add("open");
+    };
+    $("closeOpticsBtn").onclick = () => $("opticsModal").classList.remove("open");
+    $("opticsModal").onclick = (e) => {
+      if (e.target === $("opticsModal")) $("opticsModal").classList.remove("open");
+    };
+
+    // Upload new photo (runs Depth Pro 2 once and caches it)
+    $("uploadBtn").onclick = () => $("fileInput").click();
+    $("fileInput").onchange = async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const fd = new FormData();
+      fd.append("file", file);
+      $("uploadBtn").disabled = true;
+      setBusy(true, "Running Apple Depth Pro 2 on uploaded photo (~15–25 s)...");
+      try {
+        const resp = await fetch("/api/photos", { method: "POST", body: fd });
+        if (!resp.ok) {
+          const t = await resp.text();
+          throw new Error(t || resp.statusText);
+        }
+        const photo = await resp.json();
+        const existingIdx = state.photos.findIndex((p) => p.id === photo.id);
+        if (existingIdx >= 0) state.photos[existingIdx] = photo;
+        else state.photos.unshift(photo);
+        selectPhoto(photo.id);
+      } catch (err) {
+        setBusy(false, `Upload failed: ${err.message}`);
+      } finally {
+        $("uploadBtn").disabled = false;
+        e.target.value = "";
+      }
+    };
+
+    // Full-res lossless PNG export
+    $("exportBtn").onclick = async () => {
+      if (!state.photoId) return;
+      $("exportBtn").disabled = true;
+      setBusy(true, "Rendering full-resolution PNG...");
+      try {
+        const resp = await fetch(`/api/photos/${encodeURIComponent(state.photoId)}/render`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            lens: state.lens,
+            f_stop: state.fStop,
+            distance_mode: state.distanceMode,
+            fx: state.fx,
+            fy: state.fy,
+            highlight_boost: state.highlightBoost,
+            vignetting: state.vignetting,
+            quality: "full",
+          }),
+        });
+        if (!resp.ok) throw new Error(await resp.text());
+        const blob = await resp.blob();
+        const p = currentPhoto();
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `${(p?.label || state.photoId).replace(/[^a-zA-Z0-9_-]/g, "_")}_${state.lens}_f${state.fStop.toFixed(1)}.png`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+        const ms = Number(resp.headers.get("X-Render-Ms") || "0");
+        setBusy(false, `Exported full-res (${(ms / 1000).toFixed(2)} s)`);
+      } catch (err) {
+        setBusy(false, `Export failed: ${err.message}`);
+      } finally {
+        $("exportBtn").disabled = false;
+      }
+    };
+
+    async function init() {
+      const resp = await fetch("/api/photos");
+      state.photos = await resp.json();
+      renderControls();
+      if (state.photos.length > 0) {
+        selectPhoto(state.photos[0].id);
+      } else {
+        setBusy(false, "Upload a photo to begin");
+      }
+    }
+    init();
+  </script>
+</body>
+</html>
